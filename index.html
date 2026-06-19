@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2b2b33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="箱入り娘">
+<meta name="mobile-web-app-capable" content="yes">
+<!-- リンクプレビュー用 OGP（LINE / Teams など） -->
+<!-- ↓公開後、USERNAME と REPO を自分のものに置き換えてください -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="箱入り娘パズル">
+<meta property="og:description" content="娘を玄関から送り出す、昔ながらのスライドパズル。スマホでそのまま遊べます。">
+<meta property="og:image" content="https://USERNAME.github.io/REPO/ogp.png">
+<meta property="og:url" content="https://USERNAME.github.io/REPO/">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="箱入り娘パズル">
+<meta name="twitter:description" content="娘を玄関から送り出す、昔ながらのスライドパズル。">
+<meta name="twitter:image" content="https://USERNAME.github.io/REPO/ogp.png">
+<title>箱入り娘</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { overscroll-behavior: none; }
+  body {
+    margin: 0;
+    font-family: "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: #2b2b33;
+    color: #eee;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px 12px;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  h1 { font-size: 1.4rem; margin: 4px 0 2px; letter-spacing: 2px; }
+  .sub { font-size: .75rem; color: #999; margin-bottom: 14px; }
+  .stats {
+    display: flex; gap: 24px; margin-bottom: 12px; font-size: .9rem;
+  }
+  .stats b { color: #ffcc66; }
+  #board-wrap {
+    position: relative;
+    background: #4a3f35;
+    border: 6px solid #6b5b4a;
+    border-radius: 10px;
+    padding: 4px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    margin-bottom: 0;
+  }
+  #board { position: relative; }
+  /* 出口（盤内の下辺、娘2マス分） */
+  .exit {
+    position: absolute;
+    bottom: -6px;
+    z-index: 0;
+  }
+  /* 玄関（盤の外、下に張り出す。横4マス×縦2マス） */
+  #genkan {
+    position: absolute;
+    background: #4a3f35;
+    border: 6px solid #6b5b4a;
+    border-top: none;
+    border-radius: 0 0 10px 10px;
+    z-index: 0;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+  /* 盤のマス目と揃う縦罫線 */
+  #genkan .grid-lines {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  #genkan .grid-lines i {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 1px;
+    background: rgba(0,0,0,.22);
+  }
+  #genkan .frame {
+    position: absolute;
+    top: 0;
+    height: 44px;
+    background: linear-gradient(180deg,#3a2c1d,#2a2014);
+    border: 4px solid #6b5b4a;
+    border-top: none;
+    border-radius: 0 0 8px 8px;
+    overflow: hidden;
+    box-shadow: inset 0 6px 12px rgba(0,0,0,.5);
+  }
+  /* 引き戸 */
+  #genkan .door {
+    position: absolute;
+    top: 0; height: 100%;
+    width: 50%;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 2px, rgba(0,0,0,.08) 2px 14px),
+      linear-gradient(180deg,#caa873,#9c7848);
+    border: 1px solid #7a5a30;
+    transition: transform .5s ease;
+  }
+  #genkan .door.left  { left: 0; }
+  #genkan .door.right { right: 0; }
+  #genkan.open .door.left  { transform: translateX(-100%); }
+  #genkan.open .door.right { transform: translateX(100%); }
+  #genkan .frame { z-index: 3; }
+  #genkan .grid-lines { z-index: 1; }
+  #genkan .label {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Hiragino Mincho ProN","Yu Mincho",serif;
+    font-weight: 600;
+    font-size: 2rem;
+    color: #c8b59a;
+    letter-spacing: 10px;
+    text-indent: 10px;
+    text-shadow: 0 2px 4px rgba(0,0,0,.5);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .piece {
+    position: absolute;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", "MS Mincho", serif;
+    font-weight: 600;
+    font-size: 1.5rem;
+    cursor: pointer;
+    transition: left .14s ease, top .14s ease;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.18), inset 0 0 14px rgba(60,30,10,.35), 0 3px 6px rgba(0,0,0,.35);
+    text-align: center;
+    line-height: 1.15;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0,0,0,.5);
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  /* 木目グラデーション（駒ごとに色味を変える） */
+  .daughter {
+    background:
+      repeating-linear-gradient(92deg, rgba(120,40,40,.18) 0 3px, rgba(120,40,40,0) 3px 9px),
+      linear-gradient(150deg,#c25a4e,#9c3a32);
+    font-size: 2.2rem;
+  }
+  .general {
+    background:
+      repeating-linear-gradient(91deg, rgba(70,45,20,.22) 0 3px, rgba(70,45,20,0) 3px 9px),
+      linear-gradient(150deg,#b98b52,#8a5f32);
+  }
+  .vert {
+    background:
+      repeating-linear-gradient(2deg, rgba(60,38,16,.22) 0 3px, rgba(60,38,16,0) 3px 9px),
+      linear-gradient(150deg,#bd9560,#90683c);
+    writing-mode: vertical-rl;
+  }
+  .horiz {
+    background:
+      repeating-linear-gradient(92deg, rgba(60,38,16,.22) 0 3px, rgba(60,38,16,0) 3px 9px),
+      linear-gradient(150deg,#c4a06a,#977240);
+  }
+  .single {
+    background:
+      repeating-linear-gradient(91deg, rgba(55,34,14,.22) 0 3px, rgba(55,34,14,0) 3px 9px),
+      linear-gradient(150deg,#caa873,#9c7848);
+  }
+  .piece.selected { outline: 3px solid #ffcc66; outline-offset: -3px; }
+  .controls { display: flex; gap: 10px; margin-top: 16px; }
+  button {
+    background: #6b5b4a; color: #fff; border: none; padding: 10px 18px;
+    border-radius: 8px; font-size: .9rem; cursor: pointer; font-family: inherit;
+  }
+  button:active { background: #5a4d3e; }
+  .hint { font-size: .75rem; color: #888; margin-top: 14px; max-width: 320px; text-align: center; }
+  #win {
+    position: fixed; inset: 0; background: rgba(0,0,0,.75);
+    display: none; align-items: center; justify-content: center; flex-direction: column;
+    z-index: 100;
+  }
+  #win .card {
+    background: #3a3340; padding: 32px 40px; border-radius: 14px; text-align: center;
+    border: 2px solid #ffcc66;
+  }
+  #win h2 { color: #ffcc66; margin: 0 0 8px; }
+</style>
+</head>
+<body>
+  <h1>箱 入 り 娘</h1>
+  <div class="sub">娘（赤）を下の玄関から送り出そう</div>
+  <div class="stats">
+    <div>手数 <b id="moves">0</b></div>
+  </div>
+
+  <div id="board-wrap">
+    <div id="board"></div>
+  </div>
+
+  <div class="controls">
+    <button id="reset">リセット</button>
+  </div>
+
+  <div class="hint">
+    駒を指で動かしたい方向にドラッグすると、空いているマスまでスライドします。指を離すとマスにそろいます。PC では矢印キーでも操作できます。
+  </div>
+
+  <div id="win">
+    <div class="card">
+      <h2>クリア！🎉</h2>
+      <p id="win-text"></p>
+      <button id="win-replay">もう一度</button>
+    </div>
+  </div>
+
+<script>
+const COLS = 4, ROWS = 5;
+let CELL = 70; // recalculated for screen
+
+// 盤面サイズをレスポンシブに
+function calcCell(){
+  // 横: 画面幅 - 余白。縦: 盤5マス + 玄関2マス + ヘッダ等の余白を考慮
+  const maxByW = (Math.min(window.innerWidth, 480) - 40) / COLS;
+  const maxByH = (window.innerHeight - 240) / (ROWS + 2);
+  CELL = Math.floor(Math.max(48, Math.min(maxByW, maxByH, 86)));
+}
+
+// 駒の初期配置（各駒: x,y,w,h,type）
+// type: daughter(2x2), vert(1x2), horiz(2x1), single(1x1)
+const INITIAL_PIECES = [
+  {x:1,y:0,w:2,h:2,type:"daughter",label:"娘"},
+  {x:0,y:0,w:1,h:2,type:"vert",label:"父"},
+  {x:3,y:0,w:1,h:2,type:"vert",label:"母"},
+  {x:0,y:2,w:1,h:2,type:"vert",label:"女中"},
+  {x:3,y:2,w:1,h:2,type:"vert",label:"女中"},
+  {x:1,y:2,w:2,h:1,type:"horiz",label:"番　頭"},
+  {x:1,y:3,w:1,h:1,type:"single",label:"丁稚"},
+  {x:2,y:3,w:1,h:1,type:"single",label:"丁稚"},
+  {x:0,y:4,w:1,h:1,type:"single",label:"丁稚"},
+  {x:3,y:4,w:1,h:1,type:"single",label:"手代"},
+];
+
+const board = document.getElementById('board');
+const movesEl = document.getElementById('moves');
+let pieces = [];
+let selected = null;
+let moves = 0;
+
+function freshPieces(){
+  return INITIAL_PIECES.map(p => ({...p}));
+}
+
+function render(){
+  calcCell();
+  board.style.width = (COLS*CELL)+'px';
+  board.style.height = (ROWS*CELL)+'px';
+  board.innerHTML = '';
+
+  // 出口（娘2マス分の床を玄関色に）
+  const exit = document.createElement('div');
+  exit.className = 'exit';
+  exit.style.left = (1*CELL)+'px';
+  exit.style.width = (2*CELL)+'px';
+  exit.style.height = '6px';
+  exit.style.background = '#2a2014';
+  board.appendChild(exit);
+
+  // 玄関（盤の幅いっぱい=横4マス、縦2マス分、下に張り出す）— 一度だけ作る
+  let genkan = document.getElementById('genkan');
+  if(!genkan){
+    genkan = document.createElement('div');
+    genkan.id = 'genkan';
+    genkan.innerHTML =
+      '<div class="grid-lines"></div>'+
+      '<div class="frame"><div class="door left"></div><div class="door right"></div></div>'+
+      '<div class="label">玄 関</div>';
+    document.getElementById('board-wrap').appendChild(genkan);
+  }
+  const gW = COLS*CELL;          // 横4マス（盤の内容幅）
+  const gH = 2*CELL;             // 縦2マス
+  // board-wrap: border6 + padding4。子の座標系で左border外端は -10px
+  genkan.style.left = '-10px';
+  genkan.style.width = (gW + 8 + 12) + 'px';  // 内容幅 + padding左右8 + border左右12
+  genkan.style.height = (gH + 6) + 'px';       // 内容2マス + 下border6
+  genkan.style.bottom = (-(gH) - 6 - 4) + 'px';// 盤の下に張り出す（下padding4分も外へ）
+  // 引き戸枠は娘2マス分を中央に（玄関内側=border内。padding相当4pxぶん内側がマス0左端）
+  const frame = genkan.querySelector('.frame');
+  frame.style.left = (4 + 1*CELL) + 'px';
+  frame.style.width = (2*CELL) + 'px';
+  // 縦罫線を盤のマス境界に合わせて配置
+  const gl = genkan.querySelector('.grid-lines');
+  gl.innerHTML = '';
+  for(let c=1; c<COLS; c++){
+    const line = document.createElement('i');
+    line.style.left = (4 + c*CELL) + 'px';
+    gl.appendChild(line);
+  }
+  genkan.classList.remove('open');
+  // 玄関の張り出し分の余白を確保
+  document.getElementById('board-wrap').style.marginBottom = (gH + 6) + 'px';
+
+  pieces.forEach((p, i) => {
+    const el = document.createElement('div');
+    el.className = 'piece ' + p.type;
+    el.style.left = (p.x*CELL)+'px';
+    el.style.top = (p.y*CELL)+'px';
+    el.style.width = (p.w*CELL - 6)+'px';
+    el.style.height = (p.h*CELL - 6)+'px';
+    el.style.margin = '3px';
+    el.textContent = p.label;
+    el.dataset.i = i;
+    if(selected === i) el.classList.add('selected');
+    attachHandlers(el, i);
+    board.appendChild(el);
+  });
+  movesEl.textContent = moves;
+}
+
+// 指定駒を (dx,dy) 方向に動かせるか
+function canMove(i, dx, dy){
+  const p = pieces[i];
+  const nx = p.x + dx, ny = p.y + dy;
+  if(nx < 0 || ny < 0 || nx + p.w > COLS || ny + p.h > ROWS) return false;
+  for(let j=0;j<pieces.length;j++){
+    if(j===i) continue;
+    const q = pieces[j];
+    if(nx < q.x+q.w && nx+p.w > q.x && ny < q.y+q.h && ny+p.h > q.y) return false;
+  }
+  return true;
+}
+
+function move(i, dx, dy){
+  if(canMove(i, dx, dy)){
+    pieces[i].x += dx;
+    pieces[i].y += dy;
+    moves++;
+    selected = i;
+    render();
+    checkWin();
+    return true;
+  }
+  return false;
+}
+
+// (dx,dy)方向に動かせる最大マス数
+function maxSteps(i, dx, dy){
+  let n = 0;
+  while(canMove(i, dx*(n+1), dy*(n+1))) n++;
+  return n;
+}
+
+// 指定マス数だけ一気に動かす（1手としてカウント）
+// renderせず該当駒のDOM位置だけ更新し、ドラッグの連続性を保つ
+function slide(i, dx, dy, steps){
+  if(steps <= 0) return false;
+  pieces[i].x += dx*steps;
+  pieces[i].y += dy*steps;
+  moves++;
+  selected = i;
+  const el = board.querySelector('.piece[data-i="'+i+'"]');
+  if(el){
+    el.style.left = (pieces[i].x*CELL)+'px';
+    el.style.top  = (pieces[i].y*CELL)+'px';
+  }
+  movesEl.textContent = moves;
+  checkWin();
+  return true;
+}
+
+let won = false;
+function checkWin(){
+  const di = pieces.findIndex(p => p.type === 'daughter');
+  const d = pieces[di];
+  if(d && d.x === 1 && d.y === 3 && !won){
+    won = true;
+    const genkan = document.getElementById('genkan');
+    const dEl = board.querySelector('.piece[data-i="'+di+'"]');
+    // 戸を開ける
+    if(genkan) genkan.classList.add('open');
+    // 娘を玄関へ滑り出させる
+    if(dEl){
+      dEl.style.transition = 'top .7s ease-in, opacity .7s ease-in';
+      setTimeout(() => {
+        dEl.style.top = (ROWS*CELL + 1.4*CELL) + 'px';
+        dEl.style.opacity = '0';
+      }, 350);
+    }
+    // 演出後にクリア画面
+    setTimeout(() => {
+      document.getElementById('win-text').textContent =
+        `${moves}手で娘を送り出しました！`;
+      document.getElementById('win').style.display = 'flex';
+    }, 1300);
+  }
+}
+
+// 入力処理（指/マウス追従ドラッグ + スナップ）
+function attachHandlers(el, i){
+  let startX=0, startY=0, t0=0;
+  let axis=null;            // 'x' or 'y'（最初に決めた移動軸）
+  let baseX=0, baseY=0;     // ドラッグ開始時の駒のマス座標
+  let minOff=0, maxOff=0;   // その軸で動けるピクセル範囲
+  let curOff=0;             // 現在のオフセット(px)
+
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if(won) return;
+    startX = e.clientX; startY = e.clientY; t0=Date.now();
+    axis=null; curOff=0;
+    baseX = pieces[i].x; baseY = pieces[i].y;
+    selected = i;
+    document.querySelectorAll('.piece').forEach(p => p.classList.remove('selected'));
+    el.classList.add('selected');
+    el.style.transition = 'none';       // 追従中はアニメ切る
+    el.style.zIndex = 10;
+    try { el.setPointerCapture(e.pointerId); } catch(_) {}
+  });
+
+  el.addEventListener('pointermove', e => {
+    if(t0===0) return;
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+
+    // 最初の一定移動で軸を確定
+    if(axis===null){
+      if(Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      // その軸で前後に何マス動けるか → ピクセル範囲を算出
+      const neg = maxSteps(i, axis==='x'?-1:0, axis==='y'?-1:0);
+      const pos = maxSteps(i, axis==='x'? 1:0, axis==='y'? 1:0);
+      minOff = -neg*CELL;
+      maxOff =  pos*CELL;
+    }
+
+    // 軸方向の生の移動量を可動範囲にクランプ
+    let raw = axis==='x' ? dx : dy;
+    curOff = Math.max(minOff, Math.min(maxOff, raw));
+    if(axis==='x') el.style.left = (baseX*CELL + curOff)+'px';
+    else           el.style.top  = (baseY*CELL + curOff)+'px';
+  });
+
+  function finish(e){
+    if(t0===0) return;
+    t0=0;
+    el.style.transition = '';   // スナップはCSSトランジションで滑らかに
+    el.style.zIndex = '';
+    if(axis!==null){
+      const steps = Math.round(curOff / CELL);
+      el.style.left = '';   // 一旦クリア（renderで再配置）
+      el.style.top  = '';
+      if(steps !== 0){
+        const ddx = axis==='x' ? (steps>0?1:-1) : 0;
+        const ddy = axis==='y' ? (steps>0?1:-1) : 0;
+        slide(i, ddx, ddy, Math.abs(steps));
+      }
+      render();   // 位置を正規化
+    }
+  }
+  el.addEventListener('pointerup', finish);
+  el.addEventListener('pointercancel', finish);
+}
+
+// 矢印キー
+document.addEventListener('keydown', e => {
+  if(selected === null) return;
+  const map = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  if(map[e.key]){
+    e.preventDefault();
+    const [ddx,ddy] = map[e.key];
+    slide(selected, ddx, ddy, maxSteps(selected, ddx, ddy));
+  }
+});
+
+function newGame(){
+  pieces = freshPieces();
+  moves = 0;
+  selected = null;
+  won = false;
+  document.getElementById('win').style.display = 'none';
+  render();
+}
+
+document.getElementById('reset').onclick = newGame;
+document.getElementById('win-replay').onclick = newGame;
+window.addEventListener('resize', render);
+
+newGame();
+</script>
+</body>
+</html>
