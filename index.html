@@ -194,6 +194,42 @@
     border: 2px solid #ffcc66;
   }
   #win h2 { color: #ffcc66; margin: 0 0 8px; }
+  .connect-panel {
+    margin-top: 14px;
+    background: #3a3340;
+    border: 1px solid #55495a;
+    border-radius: 10px;
+    padding: 12px 16px;
+    width: 100%;
+    max-width: 320px;
+    font-size: .85rem;
+  }
+  .connect-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .connect-row:last-of-type { margin-bottom: 0; }
+  .connect-panel input {
+    flex: 1;
+    min-width: 0;
+    background: #2b2b33;
+    border: 1px solid #55495a;
+    color: #eee;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: .95rem;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    text-align: center;
+  }
+  .connect-panel button {
+    padding: 8px 12px;
+    font-size: .85rem;
+  }
+  #myCode { color: #ffcc66; letter-spacing: 3px; }
+  .connect-status { color: #aaa; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -209,10 +245,22 @@
 
   <div class="controls">
     <button id="reset">リセット</button>
+    <button id="connectBtn">他の端末と接続</button>
+  </div>
+
+  <div id="connectPanel" class="connect-panel" style="display:none;">
+    <div class="connect-row">
+      <span>自分のコード: <b id="myCode">----</b></span>
+    </div>
+    <div class="connect-row">
+      <input id="joinCode" maxlength="4" placeholder="相手のコード" autocomplete="off">
+      <button id="joinBtn">接続</button>
+    </div>
+    <div id="connectStatus" class="connect-status">未接続</div>
   </div>
 
   <div class="hint">
-    駒を指で動かしたい方向にドラッグすると、空いているマスまでスライドします。指を離すとマスにそろいます。PC では矢印キーでも操作できます。
+    駒を指で動かしたい方向にドラッグすると、空いているマスまでスライドします。指を離すとマスにそろいます。PC では矢印キーでも操作できます。「他の端末と接続」で表示されるコードを別のブラウザに入力すると、盤面をリアルタイムで同期できます。
   </div>
 
   <div id="win">
@@ -223,6 +271,7 @@
     </div>
   </div>
 
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const COLS = 4, ROWS = 5;
 let CELL = 70; // recalculated for screen
@@ -374,6 +423,7 @@ function slide(i, dx, dy, steps){
   }
   movesEl.textContent = moves;
   checkWin();
+  sendState();
   return true;
 }
 
@@ -487,11 +537,111 @@ function newGame(){
   won = false;
   document.getElementById('win').style.display = 'none';
   render();
+  sendState();
 }
 
 document.getElementById('reset').onclick = newGame;
 document.getElementById('win-replay').onclick = newGame;
 window.addEventListener('resize', render);
+
+// ---- 他端末との同期（PeerJS / WebRTC） ----
+let peer = null;
+let conn = null;
+let applyingRemote = false;
+
+function setStatus(text){
+  const el = document.getElementById('connectStatus');
+  if(el) el.textContent = text;
+}
+
+function randCode(){
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for(let i=0;i<4;i++) s += chars[Math.floor(Math.random()*chars.length)];
+  return s;
+}
+
+function peerIdFromCode(code){ return 'hakoiri-musume-' + code; }
+
+function initPeer(){
+  if(peer) return;
+  const myCode = randCode();
+  const myCodeEl = document.getElementById('myCode');
+  if(myCodeEl) myCodeEl.textContent = myCode;
+  setStatus('準備中…');
+  peer = new Peer(peerIdFromCode(myCode));
+  peer.on('open', () => setStatus('待機中… コードを相手に伝えてください'));
+  peer.on('connection', c => {
+    conn = c;
+    setupConn();
+  });
+  peer.on('error', err => {
+    if(err && err.type === 'unavailable-id'){
+      peer.destroy();
+      peer = null;
+      initPeer();
+    } else {
+      setStatus('エラー: 接続できませんでした');
+    }
+  });
+}
+
+function withOpenPeer(cb){
+  if(!peer) initPeer();
+  if(peer.open) cb();
+  else peer.on('open', cb);
+}
+
+function joinRoom(){
+  const codeInput = document.getElementById('joinCode');
+  const code = codeInput.value.trim().toUpperCase();
+  if(!code) return;
+  setStatus('接続中…');
+  withOpenPeer(() => {
+    conn = peer.connect(peerIdFromCode(code));
+    setupConn();
+  });
+}
+
+function setupConn(){
+  conn.on('open', () => {
+    setStatus('接続済み ✅');
+    sendState();
+  });
+  conn.on('data', data => {
+    if(data && data.type === 'state'){
+      applyingRemote = true;
+      pieces = data.pieces;
+      moves = data.moves;
+      selected = null;
+      won = false;
+      document.getElementById('win').style.display = 'none';
+      render();
+      checkWin();
+      applyingRemote = false;
+    }
+  });
+  conn.on('close', () => {
+    setStatus('切断されました');
+    conn = null;
+  });
+  conn.on('error', () => setStatus('エラー: 接続が切れました'));
+}
+
+function sendState(){
+  if(applyingRemote) return;
+  if(conn && conn.open){
+    conn.send({type:'state', pieces, moves});
+  }
+}
+
+document.getElementById('connectBtn').onclick = () => {
+  const panel = document.getElementById('connectPanel');
+  const show = panel.style.display === 'none';
+  panel.style.display = show ? 'block' : 'none';
+  if(show) initPeer();
+};
+document.getElementById('joinBtn').onclick = joinRoom;
 
 newGame();
 </script>
